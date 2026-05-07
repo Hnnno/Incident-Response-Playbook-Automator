@@ -1,0 +1,41 @@
+general:
+  nivel_log: INFO
+  directorio_logs: logs/
+  directorio_evidencia: logs/evidencia/
+  simulacion: true  # Cambiar a false en produccion para ejecutar acciones reales
+
+notificaciones:
+  email:
+    servidor_smtp: "smtp.gmail.com"
+    puerto_smtp: 587
+    remitente: "alertas-soc@tudominio.com"
+    destinatarios:
+      - "equipo-soc@tudominio.com"
+      - "gerente-seguridad@tudominio.com"
+    usar_tls: true
+    # Configurar contrasena via variable de entorno: EMAIL_CONTRASENA
+
+tickets:
+  sistema: "jira"  # opciones: jira, servicenow, simulado
+  modo_simulado: true
+  jira:
+    url: "https://tuempresa.atlassian.net"
+    clave_proyecto: "SOC"
+    tipo_incidencia: "Incidente"
+    # Configurar via variables de entorno: JIRA_USUARIO, JIRA_TOKEN_API
+
+firewall:
+  sistema: "simulado"  # opciones: iptables, pfsense, simulado
+  modo_simulado: true
+  iptables:
+    cadena: "INPUT"
+    requiere_sudo: true
+
+umbrales:
+  fuerza_bruta:
+    intentos_fallidos: 5
+    ventana_tiempo_segundos: 60
+  escaneo_puertos:
+    puertos_por_minuto: 20
+  exfiltracion_datos:
+    umbral_bytes: 10485760  # 10 MB

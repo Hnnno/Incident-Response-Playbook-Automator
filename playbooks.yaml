@@ -1,0 +1,113 @@
+playbooks:
+
+  fuerza_bruta:
+    nombre: "Ataque de Fuerza Bruta Detectado"
+    descripcion: "Respuesta ante multiples intentos fallidos de autenticacion"
+    severidad: alta
+    mitre_ttp: "T1110"
+    pasos:
+      - accion: bloquear_ip
+        parametros:
+          duracion_minutos: 60
+          razon: "Fuerza bruta detectada"
+      - accion: enviar_notificacion
+        parametros:
+          asunto: "[ALERTA] Fuerza bruta detectada"
+          prioridad: alta
+      - accion: crear_ticket
+        parametros:
+          titulo: "Fuerza Bruta - IP Bloqueada"
+          categoria: "ataque_autenticacion"
+          asignado: "equipo-soc"
+      - accion: registrar_evidencia
+        parametros:
+          recolectar: ["intentos_fallidos", "ip_origen", "usuario_objetivo"]
+
+  malware_detectado:
+    nombre: "Malware o Archivo Sospechoso Detectado"
+    descripcion: "Archivo malicioso o comportamiento sospechoso detectado en endpoint"
+    severidad: critica
+    mitre_ttp: "T1204"
+    pasos:
+      - accion: aislar_host
+        parametros:
+          metodo: "bloqueo_red"
+          notificar_usuario: true
+      - accion: enviar_notificacion
+        parametros:
+          asunto: "[CRITICO] Malware detectado en host"
+          prioridad: critica
+      - accion: crear_ticket
+        parametros:
+          titulo: "Malware Detectado - Host Aislado"
+          categoria: "malware"
+          asignado: "equipo-ir"
+      - accion: registrar_evidencia
+        parametros:
+          recolectar: ["hash_archivo", "arbol_procesos", "conexiones_red"]
+
+  escalada_privilegios:
+    nombre: "Intento de Escalada de Privilegios"
+    descripcion: "Intento de escalar privilegios detectado en el sistema"
+    severidad: critica
+    mitre_ttp: "T1068"
+    pasos:
+      - accion: deshabilitar_cuenta
+        parametros:
+          notificar_gerente: true
+          razon: "Intento de escalada de privilegios"
+      - accion: enviar_notificacion
+        parametros:
+          asunto: "[CRITICO] Escalada de privilegios detectada"
+          prioridad: critica
+      - accion: crear_ticket
+        parametros:
+          titulo: "Escalada de Privilegios - Cuenta Deshabilitada"
+          categoria: "abuso_privilegios"
+          asignado: "equipo-iam"
+      - accion: registrar_evidencia
+        parametros:
+          recolectar: ["nombre_proceso", "cuenta_usuario", "proceso_padre"]
+
+  exfiltracion_datos:
+    nombre: "Posible Exfiltracion de Datos"
+    descripcion: "Transferencia anomala de datos hacia el exterior detectada"
+    severidad: critica
+    mitre_ttp: "T1048"
+    pasos:
+      - accion: bloquear_ip
+        parametros:
+          duracion_minutos: 1440
+          razon: "Sospecha de exfiltracion de datos"
+      - accion: enviar_notificacion
+        parametros:
+          asunto: "[CRITICO] Posible exfiltracion de datos"
+          prioridad: critica
+      - accion: crear_ticket
+        parametros:
+          titulo: "Exfiltracion de Datos - IP Bloqueada"
+          categoria: "perdida_datos"
+          asignado: "equipo-ir"
+      - accion: registrar_evidencia
+        parametros:
+          recolectar: ["ip_destino", "bytes_transferidos", "protocolo", "nombre_proceso"]
+
+  escaneo_puertos:
+    nombre: "Escaneo de Puertos Detectado"
+    descripcion: "Escaneo de puertos detectado desde IP externa"
+    severidad: media
+    mitre_ttp: "T1046"
+    pasos:
+      - accion: bloquear_ip
+        parametros:
+          duracion_minutos: 30
+          razon: "Escaneo de puertos detectado"
+      - accion: enviar_notificacion
+        parametros:
+          asunto: "[MEDIA] Escaneo de puertos detectado"
+          prioridad: media
+      - accion: crear_ticket
+        parametros:
+          titulo: "Escaneo de Puertos - IP Bloqueada Temporalmente"
+          categoria: "reconocimiento"
+          asignado: "equipo-soc"
