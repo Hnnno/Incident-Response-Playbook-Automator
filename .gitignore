@@ -1,0 +1,39 @@
+# Logs y artefactos de ejecucion
+logs/
+*.log
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg-info/
+.eggs/
+dist/
+build/
+
+# Entornos virtuales
+.venv/
+venv/
+ENV/
+env/
+
+# Tests y cobertura
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+.mypy_cache/
+.ruff_cache/
+
+# IDE / SO
+.idea/
+.vscode/
+*.swp
+.DS_Store
+
+# Secretos locales
+.env
+.env.*

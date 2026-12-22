@@ -8,6 +8,7 @@ notificaciones:
   email:
     servidor_smtp: "smtp.gmail.com"
     puerto_smtp: 587
+    timeout_segundos: 15
     remitente: "alertas-soc@tudominio.com"
     destinatarios:
       - "equipo-soc@tudominio.com"
@@ -16,21 +17,34 @@ notificaciones:
     # Configurar contrasena via variable de entorno: EMAIL_CONTRASENA
 
 tickets:
-  sistema: "jira"  # opciones: jira, servicenow, simulado
+  sistema: "jira"  # soportados en modo real: jira. "simulado" fuerza tickets locales.
+  # servicenow no esta implementado: en modo real se devuelve un error claro.
   modo_simulado: true
   jira:
     url: "https://tuempresa.atlassian.net"
     clave_proyecto: "SOC"
     tipo_incidencia: "Incidente"
+    timeout_segundos: 15
+    usar_account_id: true  # Jira Cloud requiere assignee.accountId
+    # account_id: "557058:xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+    # Obligatorio para asignar tickets en Cloud. Los nombres de equipo del
+    # playbook (equipo-soc) no son account IDs; si falta account_id el ticket
+    # se crea sin assignee.
     # Configurar via variables de entorno: JIRA_USUARIO, JIRA_TOKEN_API
 
 firewall:
-  sistema: "simulado"  # opciones: iptables, pfsense, simulado
+  sistema: "simulado"  # soportados en modo real: iptables. pfsense no esta implementado.
   modo_simulado: true
+  permitir_ips_privadas: false  # si es false, no se bloquean RFC 1918 / ULA
+  ips_protegidas:
+    - "127.0.0.1"
+    - "::1"
   iptables:
     cadena: "INPUT"
     requiere_sudo: true
 
+# Los umbrales siguientes documentan criterios de deteccion previstos.
+# El motor actual no los evalua: cada playbook usa los parametros de sus pasos.
 umbrales:
   fuerza_bruta:
     intentos_fallidos: 5

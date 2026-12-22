@@ -44,7 +44,7 @@ playbooks:
           asignado: "equipo-ir"
       - accion: registrar_evidencia
         parametros:
-          recolectar: ["hash_archivo", "arbol_procesos", "conexiones_red"]
+          recolectar: ["hash_archivo", "nombre_archivo", "familia_malware"]
 
   escalada_privilegios:
     nombre: "Intento de Escalada de Privilegios"
@@ -67,7 +67,7 @@ playbooks:
           asignado: "equipo-iam"
       - accion: registrar_evidencia
         parametros:
-          recolectar: ["nombre_proceso", "cuenta_usuario", "proceso_padre"]
+          recolectar: ["proceso", "usuario_objetivo", "proceso_padre"]
 
   exfiltracion_datos:
     nombre: "Posible Exfiltracion de Datos"
@@ -90,7 +90,7 @@ playbooks:
           asignado: "equipo-ir"
       - accion: registrar_evidencia
         parametros:
-          recolectar: ["ip_destino", "bytes_transferidos", "protocolo", "nombre_proceso"]
+          recolectar: ["bytes_transferidos", "protocolo", "proceso", "pais_destino"]
 
   escaneo_puertos:
     nombre: "Escaneo de Puertos Detectado"
