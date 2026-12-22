@@ -1,0 +1,68 @@
+[
+  {
+    "tipo_alerta": "fuerza_bruta",
+    "ip_origen": "203.0.113.50",
+    "severidad": "alta",
+    "usuario_objetivo": "administrador",
+    "host_objetivo": "srv-prod-01",
+    "timestamp": "2024-11-15T14:32:00Z",
+    "detalles": {
+      "intentos_fallidos": 47,
+      "ventana_tiempo_segundos": 30,
+      "protocolo": "SSH",
+      "puerto": 22
+    }
+  },
+  {
+    "tipo_alerta": "escaneo_puertos",
+    "ip_origen": "198.51.100.88",
+    "severidad": "media",
+    "host_objetivo": "firewall-01",
+    "timestamp": "2024-11-15T14:40:00Z",
+    "detalles": {
+      "puertos_escaneados": 1024,
+      "duracion_segundos": 45,
+      "tipo_escaneo": "SYN"
+    }
+  },
+  {
+    "tipo_alerta": "escalada_privilegios",
+    "ip_origen": "192.0.2.12",
+    "severidad": "critica",
+    "usuario_objetivo": "jperez",
+    "host_objetivo": "ws-finanzas-03",
+    "timestamp": "2024-11-15T14:55:00Z",
+    "detalles": {
+      "proceso": "sudo",
+      "proceso_padre": "bash",
+      "comando_intentado": "chmod 777 /etc/passwd"
+    }
+  },
+  {
+    "tipo_alerta": "exfiltracion_datos",
+    "ip_origen": "203.0.113.42",
+    "severidad": "critica",
+    "host_objetivo": "db-servidor-02",
+    "timestamp": "2024-11-15T15:10:00Z",
+    "detalles": {
+      "bytes_transferidos": 52428800,
+      "pais_destino": "Desconocido",
+      "protocolo": "HTTPS",
+      "proceso": "python3"
+    }
+  },
+  {
+    "tipo_alerta": "malware_detectado",
+    "ip_origen": "198.51.100.20",
+    "severidad": "critica",
+    "host_objetivo": "ws-rrhh-01",
+    "usuario_objetivo": "mgarcia",
+    "timestamp": "2024-11-15T15:25:00Z",
+    "detalles": {
+      "nombre_archivo": "factura_urgente.exe",
+      "hash_archivo": "d41d8cd98f00b204e9800998ecf8427e",
+      "motor_deteccion": "ClamAV",
+      "familia_malware": "Trojan.GenericKD"
+    }
+  }
+]

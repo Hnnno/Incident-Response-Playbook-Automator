@@ -2,6 +2,8 @@
 
 Sistema de respuesta automatizada a incidentes de seguridad. Ingesta alertas, las mapea a playbooks definidos en YAML alineados con el framework **MITRE ATT&CK**, y ejecuta una cadena de acciones de forma automática: bloqueo de IPs, notificaciones, creación de tickets y recolección de evidencia forense.
 
+Repositorio: [https://github.com/Hnnno/Incident-Response-Playbook-Automator](https://github.com/Hnnno/Incident-Response-Playbook-Automator)
+
 ---
 
 ## Indice
@@ -32,14 +34,16 @@ Alerta ingresada → Playbook identificado → Acciones ejecutadas → Reporte g
                                               crear_ticket         Audit trail
 ```
 
-El sistema funciona en **modo simulacion por defecto**, lo que significa que ninguna accion real se ejecuta sobre el sistema hasta que se habilite explicitamente. Esto permite iterar y probar playbooks sin riesgo.
+El sistema funciona en **modo simulacion por defecto** (`general.simulacion: true` en `config/configuracion.yaml`). Ninguna accion real se ejecuta sobre el sistema hasta que se desactive la simulacion en YAML o se pase `--sin-simulacion`.
+
+Las acciones `aislar_host` y `deshabilitar_cuenta` no tienen integracion real de EDR/IAM: en modo real devuelven `exitoso=False` con un mensaje explicito.
 
 ---
 
 ## Arquitectura
 
 ```
-ir-playbook-automator/
+Incident-Response-Playbook-Automator/
 ├── config/
 │   ├── playbooks.yaml        # Definicion declarativa de playbooks (MITRE-mapeados)
 │   └── configuracion.yaml    # SMTP, ticketing, firewall, modo simulacion
@@ -54,8 +58,9 @@ ir-playbook-automator/
 ├── alertas/
 │   └── alertas_muestra.json  # Alertas de ejemplo para demo y pruebas
 ├── tests/
-│   └── test_playbook.py      # 15 tests unitarios (pytest)
-├── logs/
+│   └── test_playbook.py      # Tests unitarios (pytest)
+├── .github/workflows/ci.yml  # ruff check . && pytest -q
+├── logs/                     # Se crea en ejecucion (ignorado por git)
 │   ├── evidencia/            # Archivos JSON de evidencia por incidente
 │   └── reportes/             # Reportes completos de ejecucion de playbook
 └── requirements.txt
@@ -85,6 +90,7 @@ pyyaml>=6.0
 requests>=2.31.0
 pytest>=7.4.0
 pytest-cov>=4.1.0
+ruff>=0.6.0
 ```
 
 ---
@@ -92,8 +98,8 @@ pytest-cov>=4.1.0
 ## Instalacion
 
 ```bash
-git clone https://github.com/tu-usuario/ir-playbook-automator
-cd ir-playbook-automator
+git clone https://github.com/Hnnno/Incident-Response-Playbook-Automator.git
+cd Incident-Response-Playbook-Automator
 pip install -r requirements.txt
 ```
 
@@ -101,30 +107,38 @@ pip install -r requirements.txt
 
 ## Uso
 
+Ejecutar desde la raiz del repositorio. Las rutas por defecto de configuracion y playbooks se resuelven contra esa raiz.
+
 **Ejecutar con alertas de muestra (modo simulacion):**
 
 ```bash
-cd src
-python principal.py
+python src/principal.py
 ```
 
 **Ejecutar con archivo de alertas propio:**
 
 ```bash
-python principal.py --archivo-alertas ../alertas/alertas_muestra.json
+python src/principal.py --archivo-alertas alertas/alertas_muestra.json
 ```
 
-**Especificar directorio de reportes:**
+**Especificar configuracion, playbooks y directorio de reportes:**
 
 ```bash
-python principal.py --archivo-alertas ../alertas/alertas_muestra.json --directorio-reportes ../reportes/
+python src/principal.py \
+  --config config/configuracion.yaml \
+  --playbooks config/playbooks.yaml \
+  --archivo-alertas alertas/alertas_muestra.json \
+  --directorio-reportes logs/reportes
 ```
 
-**Ejecutar acciones reales (requiere configuracion completa):**
+**Forzar simulacion o modo real:**
 
 ```bash
-python principal.py --sin-simulacion
+python src/principal.py --simulacion
+python src/principal.py --sin-simulacion
 ```
+
+Si no se pasa `--simulacion` ni `--sin-simulacion`, se usa `general.simulacion` del YAML.
 
 **Salida esperada:**
 
@@ -144,30 +158,33 @@ python principal.py --sin-simulacion
 =================================================================
 ```
 
+En modo real, `aislar_host` y `deshabilitar_cuenta` fallan de forma controlada porque la integracion EDR/IAM no esta implementada. `bloquear_ip` rechaza loopback, link-local e IPs privadas salvo que `firewall.permitir_ips_privadas` sea `true`. `duracion_minutos` queda documentada en el resultado: iptables no expira la regla por si solo.
+
 ---
 
 ## Estructura del proyecto
 
-### `modelos_alerta.py`
+### `src/modelos_alerta.py`
 
 Define los dataclasses principales del sistema:
 
 - `TipoAlerta` — enum con los tipos de incidente soportados
 - `Severidad` — enum con niveles: `baja`, `media`, `alta`, `critica`
-- `Alerta` — modelo central con IP origen, usuario, host, detalles y generacion automatica de ID
+- `Alerta` — modelo central con IP origen validada, timestamps UTC y ID sanitizado
 - `ResultadoAccion` — resultado individual de cada paso del playbook
-- `ReporteEjecucion` — reporte completo de la ejecucion con metadatos, resultados y estado final
+- `ReporteEjecucion` — reporte completo; `todo_exitoso` es falso si no hubo pasos
+- `ruta_segura` — impide path traversal al escribir evidencia o reportes
 
-### `parser_alertas.py`
+### `src/parser_alertas.py`
 
 Normaliza alertas desde distintas fuentes hacia objetos `Alerta`:
 
 - `desde_dict(datos)` — parsea un diccionario crudo
 - `desde_archivo_json(ruta)` — lee y parsea un archivo JSON (lista o alerta individual)
 - `desde_json_string(cadena)` — parsea desde string JSON
-- `obtener_alertas_muestra()` — genera alertas de demo sin necesidad de archivo
+- `obtener_alertas_muestra()` — carga `alertas/alertas_muestra.json`
 
-### `motor_playbook.py`
+### `src/motor_playbook.py`
 
 Carga los playbooks desde YAML y ejecuta cada paso secuencialmente. Para cada alerta:
 
@@ -177,7 +194,7 @@ Carga los playbooks desde YAML y ejecuta cada paso secuencialmente. Para cada al
 4. Acumula los `ResultadoAccion` en un `ReporteEjecucion`
 5. Finaliza el reporte con timestamp y estado global
 
-### `acciones/__init__.py`
+### `src/acciones/__init__.py`
 
 Contiene todas las funciones de respuesta disponibles y el `REGISTRO_ACCIONES`:
 
@@ -199,22 +216,24 @@ Las alertas se definen como objetos JSON con los siguientes campos:
 ```json
 {
   "tipo_alerta": "fuerza_bruta",
-  "ip_origen": "45.33.32.156",
+  "ip_origen": "203.0.113.50",
   "severidad": "alta",
   "usuario_objetivo": "administrador",
-  "host_objetivo": "srv-dc-01",
-  "timestamp": "2024-11-15T14:32:00",
+  "host_objetivo": "srv-prod-01",
+  "timestamp": "2024-11-15T14:32:00Z",
   "detalles": {
-    "intentos_fallidos": 87,
-    "ventana_tiempo_segundos": 45,
-    "protocolo": "RDP",
-    "puerto": 3389
+    "intentos_fallidos": 47,
+    "ventana_tiempo_segundos": 30,
+    "protocolo": "SSH",
+    "puerto": 22
   }
 }
 ```
 
-Campos requeridos: `tipo_alerta`, `ip_origen`.
-Campos opcionales: `severidad` (default: `media`), `timestamp` (default: momento actual), `usuario_objetivo`, `host_objetivo`, `detalles`.
+Campos requeridos: `tipo_alerta`, `ip_origen` (IPv4 o IPv6 valida).
+Campos opcionales: `severidad` (default: `media`), `timestamp` (default: momento actual UTC), `usuario_objetivo`, `host_objetivo`, `detalles`.
+
+Las alertas de muestra usan rangos de documentacion RFC 5737 (`203.0.113.0/24`, `198.51.100.0/24`, `192.0.2.0/24`).
 
 ---
 
@@ -260,7 +279,6 @@ Definir la funcion en `src/acciones/__init__.py` y registrarla:
 ```python
 def mi_accion_personalizada(alerta: Alerta, parametros: dict, configuracion: dict) -> ResultadoAccion:
     simulacion = configuracion.get("general", {}).get("simulacion", True)
-    # logica de la accion
     mensaje = f"[SIMULACION] Accion ejecutada sobre {alerta.ip_origen}"
     return ResultadoAccion("mi_accion_personalizada", True, mensaje, simulacion=simulacion)
 
@@ -292,6 +310,8 @@ notificaciones:
   email:
     servidor_smtp: "smtp.gmail.com"
     puerto_smtp: 587
+    timeout_segundos: 15
+    usar_tls: true
     remitente: "alertas-soc@tudominio.com"
     destinatarios:
       - "equipo-soc@tudominio.com"
@@ -313,7 +333,11 @@ tickets:
     url: "https://tuempresa.atlassian.net"
     clave_proyecto: "SOC"
     tipo_incidencia: "Incidente"
+    timeout_segundos: 15
+    usar_account_id: true
 ```
+
+`sistema: servicenow` no esta implementado: en modo real `crear_ticket` devuelve un error claro.
 
 ### Firewall real con iptables (Linux)
 
@@ -321,37 +345,27 @@ tickets:
 firewall:
   sistema: "iptables"
   modo_simulado: false
+  permitir_ips_privadas: false
+  ips_protegidas:
+    - "127.0.0.1"
+    - "::1"
   iptables:
     cadena: "INPUT"
     requiere_sudo: true
 ```
+
+`bloquear_ip` valida la IP, rechaza direcciones protegidas y usa `iptables.cadena` / `iptables.requiere_sudo`. La duracion del bloqueo requiere expiracion externa.
+
+Los umbrales de `configuracion.yaml` documentan criterios de deteccion previstos; el motor actual no los evalua.
 
 ---
 
 ## Tests
 
 ```bash
+ruff check .
+pytest -q
 pytest tests/ -v
-```
-
-```
-tests/test_playbook.py::TestModelosAlerta::test_generacion_id_alerta       PASSED
-tests/test_playbook.py::TestModelosAlerta::test_alerta_a_dict              PASSED
-tests/test_playbook.py::TestModelosAlerta::test_resultado_accion_exitoso   PASSED
-tests/test_playbook.py::TestModelosAlerta::test_resultado_accion_fallido   PASSED
-tests/test_playbook.py::TestModelosAlerta::test_reporte_todo_exitoso       PASSED
-tests/test_playbook.py::TestModelosAlerta::test_reporte_con_fallos         PASSED
-tests/test_playbook.py::TestParserAlertas::test_parseo_dict_valido         PASSED
-tests/test_playbook.py::TestParserAlertas::test_tipo_desconocido           PASSED
-tests/test_playbook.py::TestParserAlertas::test_alertas_muestra_no_vacias  PASSED
-tests/test_playbook.py::TestParserAlertas::test_alertas_muestra_campos_requeridos PASSED
-tests/test_playbook.py::TestAcciones::test_bloquear_ip_simulacion          PASSED
-tests/test_playbook.py::TestAcciones::test_enviar_notificacion_simulacion  PASSED
-tests/test_playbook.py::TestAcciones::test_crear_ticket_simulado           PASSED
-tests/test_playbook.py::TestAcciones::test_registrar_evidencia_crea_archivo PASSED
-tests/test_playbook.py::TestAcciones::test_deshabilitar_cuenta_simulado    PASSED
-
-15 passed in 0.06s
 ```
 
 Ejecutar con reporte de cobertura:
@@ -359,6 +373,8 @@ Ejecutar con reporte de cobertura:
 ```bash
 pytest tests/ -v --cov=src --cov-report=term-missing
 ```
+
+CI (`.github/workflows/ci.yml`) ejecuta `ruff check .` y `pytest -q` en cada push y pull request hacia `main`.
 
 ---
 
@@ -369,6 +385,7 @@ pytest tests/ -v --cov=src --cov-report=term-missing
 - [ ] Canal de notificacion por Slack y Microsoft Teams
 - [ ] Integracion con TheHive para gestion de casos
 - [ ] Enriquecimiento de alertas con feeds de Threat Intelligence (AbuseIPDB, OTX)
+- [ ] Integracion real de EDR/IAM para `aislar_host` y `deshabilitar_cuenta`
 - [ ] Deploy serverless en AWS Lambda
 - [ ] Dashboard de metricas con Grafana
 
