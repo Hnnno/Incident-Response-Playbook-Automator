@@ -15,7 +15,6 @@ import subprocess
 from collections.abc import Callable
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
-from pathlib import Path
 from uuid import uuid4
 
 import requests
@@ -25,6 +24,7 @@ from modelos_alerta import (
     Alerta,
     ResultadoAccion,
     ahora_utc,
+    resolver_ruta,
     ruta_segura,
     sanitizar_id_alerta,
     validar_ip_origen,
@@ -315,13 +315,34 @@ Detalles:
 # ACCIONES DE TICKETING
 # ------------------------------------------------------------------
 
-def _construir_assignee(asignado: str, cfg_jira: dict, parametros: dict) -> dict:
+PATRON_ACCOUNT_ID = re.compile(
+    r"^(\d+:[0-9a-fA-F-]{36}|[0-9a-fA-F]{24}|qm:[0-9a-fA-F-]{36}:[0-9a-fA-F-]{36})$"
+)
+
+
+def _parece_account_id(valor: str) -> bool:
+    return bool(valor) and bool(PATRON_ACCOUNT_ID.fullmatch(str(valor).strip()))
+
+
+def _construir_assignee(asignado: str, cfg_jira: dict, parametros: dict) -> dict | None:
+    """
+    Jira Cloud exige assignee.accountId. Los playbooks usan nombres de equipo
+    (equipo-soc), que no son account IDs: en ese caso se omite el assignee
+    salvo que tickets.jira.account_id o parametros.account_id esten definidos.
+    """
     account_id = parametros.get("account_id") or cfg_jira.get("account_id")
     usar_account_id = bool(cfg_jira.get("usar_account_id", True))
     if account_id:
-        return {"accountId": account_id}
+        return {"accountId": str(account_id)}
     if usar_account_id:
-        return {"accountId": asignado}
+        if _parece_account_id(asignado):
+            return {"accountId": asignado}
+        logger.warning(
+            "Se omite assignee de Jira Cloud: %r no es un accountId. "
+            "Configure tickets.jira.account_id para asignar el ticket.",
+            asignado,
+        )
+        return None
     return {"name": asignado}
 
 
@@ -377,10 +398,12 @@ def crear_ticket(alerta: Alerta, parametros: dict, configuracion: dict) -> Resul
                     ],
                 },
                 "issuetype": {"name": cfg_jira.get("tipo_incidencia", "Incidente")},
-                "assignee": _construir_assignee(asignado, cfg_jira, parametros),
                 "labels": [categoria, alerta.severidad.value],
             }
         }
+        assignee = _construir_assignee(asignado, cfg_jira, parametros)
+        if assignee:
+            payload["fields"]["assignee"] = assignee
         respuesta = requests.post(
             url,
             json=payload,
@@ -418,27 +441,42 @@ CAMPOS_ALERTA_BASE = {
     "usuario_objetivo",
     "host_objetivo",
 }
+ALIAS_CAMPOS_EVIDENCIA = {
+    "nombre_proceso": ("proceso", "nombre_proceso"),
+    "proceso": ("proceso", "nombre_proceso"),
+    "cuenta_usuario": ("usuario_objetivo", "cuenta_usuario"),
+    "usuario_objetivo": ("usuario_objetivo", "cuenta_usuario"),
+    "nombre_archivo": ("nombre_archivo",),
+    "hash_archivo": ("hash_archivo",),
+}
+
+
+def _buscar_campo_evidencia(alerta: Alerta, campo: str):
+    datos = alerta.a_dict()
+    detalles = alerta.detalles or {}
+    candidatos = ALIAS_CAMPOS_EVIDENCIA.get(campo, (campo,))
+    for nombre in candidatos:
+        if nombre in CAMPOS_ALERTA_BASE and datos.get(nombre) is not None:
+            return datos.get(nombre)
+        if nombre in detalles:
+            return detalles[nombre]
+        if nombre == "detalles":
+            return detalles
+    if campo in CAMPOS_ALERTA_BASE:
+        return datos.get(campo)
+    return None
 
 
 def _extraer_campos_evidencia(alerta: Alerta, campos_solicitados: list) -> dict:
-    datos = alerta.a_dict()
-    detalles = alerta.detalles or {}
     extraidos = {}
     for campo in campos_solicitados:
-        if campo in CAMPOS_ALERTA_BASE:
-            extraidos[campo] = datos.get(campo)
-        elif campo in detalles:
-            extraidos[campo] = detalles[campo]
-        elif campo == "detalles":
-            extraidos[campo] = detalles
-        else:
-            extraidos[campo] = None
+        extraidos[campo] = _buscar_campo_evidencia(alerta, campo)
     return extraidos
 
 
 def registrar_evidencia(alerta: Alerta, parametros: dict, configuracion: dict) -> ResultadoAccion:
     """Guarda la evidencia del incidente como archivo JSON para auditoria forense."""
-    directorio = Path(
+    directorio = resolver_ruta(
         configuracion.get("general", {}).get("directorio_evidencia", "logs/evidencia")
     )
     directorio.mkdir(parents=True, exist_ok=True)

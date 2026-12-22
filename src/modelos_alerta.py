@@ -15,6 +15,15 @@ from uuid import uuid4
 
 PATRON_ID_SEGURO = re.compile(r"[^A-Za-z0-9_-]+")
 PATRON_ID_VALIDO = re.compile(r"^[A-Za-z0-9_-]+$")
+RAIZ_REPO = Path(__file__).resolve().parent.parent
+
+
+def resolver_ruta(ruta: str | Path, base: Path = RAIZ_REPO) -> Path:
+    """Resuelve rutas relativas contra la raiz del repositorio."""
+    path = Path(ruta)
+    if path.is_absolute():
+        return path
+    return (base / path).resolve()
 
 
 def ahora_utc() -> datetime:

@@ -19,20 +19,19 @@ from uuid import uuid4
 
 import yaml
 
-from modelos_alerta import ReporteEjecucion, ahora_utc, ruta_segura, sanitizar_id_alerta
+from modelos_alerta import (
+    RAIZ_REPO,
+    ReporteEjecucion,
+    ahora_utc,
+    resolver_ruta,
+    ruta_segura,
+    sanitizar_id_alerta,
+)
 from motor_playbook import MotorPlaybook
 from parser_alertas import ParserAlertas, obtener_alertas_muestra
 
-RAIZ_REPO = Path(__file__).resolve().parent.parent
 RUTA_CONFIG_DEFAULT = RAIZ_REPO / "config" / "configuracion.yaml"
 RUTA_PLAYBOOKS_DEFAULT = RAIZ_REPO / "config" / "playbooks.yaml"
-
-
-def resolver_ruta(ruta: str | Path, base: Path = RAIZ_REPO) -> Path:
-    path = Path(ruta)
-    if path.is_absolute():
-        return path
-    return (base / path).resolve()
 
 
 def configurar_logging(directorio_logs: str, nivel: str = "INFO") -> logging.Logger:

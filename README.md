@@ -335,7 +335,10 @@ tickets:
     tipo_incidencia: "Incidente"
     timeout_segundos: 15
     usar_account_id: true
+    # account_id: "557058:xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
 ```
+
+Los nombres de equipo del playbook (`equipo-soc`) no son `accountId`. Si `tickets.jira.account_id` no esta configurado, el ticket real se crea sin assignee.
 
 `sistema: servicenow` no esta implementado: en modo real `crear_ticket` devuelve un error claro.
 

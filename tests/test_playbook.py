@@ -25,12 +25,14 @@ from acciones import (
     enviar_notificacion,
     registrar_evidencia,
 )
+from modelos_alerta import RAIZ_REPO as RAIZ_MODELOS
 from modelos_alerta import (
     Alerta,
     ReporteEjecucion,
     ResultadoAccion,
     Severidad,
     TipoAlerta,
+    resolver_ruta,
     ruta_segura,
 )
 from motor_playbook import MotorPlaybook
@@ -464,13 +466,49 @@ class TestAcciones:
         ):
             resultado = crear_ticket(
                 alerta_critica,
-                {"titulo": "X", "asignado": "abc123account"},
+                {
+                    "titulo": "X",
+                    "asignado": "equipo-soc",
+                    "account_id": "557058:12345678-1234-1234-1234-1234567890ab",
+                },
                 configuracion_simulada,
             )
         assert resultado.exitoso is True
         assert post.call_args.kwargs["timeout"] == 15
         payload = post.call_args.kwargs["json"]
-        assert payload["fields"]["assignee"] == {"accountId": "abc123account"}
+        assert payload["fields"]["assignee"] == {
+            "accountId": "557058:12345678-1234-1234-1234-1234567890ab"
+        }
+
+    def test_jira_omite_assignee_si_asignado_es_nombre_de_equipo(
+        self, alerta_critica, configuracion_simulada
+    ):
+        configuracion_simulada["general"]["simulacion"] = False
+        configuracion_simulada["tickets"]["modo_simulado"] = False
+        configuracion_simulada["tickets"]["sistema"] = "jira"
+        configuracion_simulada["tickets"]["jira"].update(
+            {
+                "url": "https://example.atlassian.net",
+                "clave_proyecto": "SOC",
+                "tipo_incidencia": "Incidente",
+                "usar_account_id": True,
+            }
+        )
+        respuesta = MagicMock()
+        respuesta.json.return_value = {"key": "SOC-2"}
+        respuesta.raise_for_status.return_value = None
+        with (
+            patch.dict("os.environ", {"JIRA_USUARIO": "u", "JIRA_TOKEN_API": "t"}),
+            patch("acciones.requests.post", return_value=respuesta) as post,
+        ):
+            resultado = crear_ticket(
+                alerta_critica,
+                {"titulo": "X", "asignado": "equipo-soc"},
+                configuracion_simulada,
+            )
+        assert resultado.exitoso is True
+        payload = post.call_args.kwargs["json"]
+        assert "assignee" not in payload["fields"]
 
     def test_registrar_evidencia_crea_archivo(
         self, alerta_fuerza_bruta, configuracion_simulada, tmp_path
@@ -501,6 +539,47 @@ class TestAcciones:
         assert "protocolo" not in datos["datos_recolectados"]
         assert "datos_alerta" not in datos
         assert datos["metadata_minima"]["tipo_alerta"] == "fuerza_bruta"
+
+    def test_evidencia_resuelve_alias_de_playbook(
+        self, configuracion_simulada, tmp_path
+    ):
+        configuracion_simulada["general"]["directorio_evidencia"] = str(tmp_path)
+        alerta = Alerta(
+            tipo_alerta=TipoAlerta.ESCALADA_PRIVILEGIOS,
+            ip_origen="192.0.2.12",
+            usuario_objetivo="jperez",
+            detalles={"proceso": "sudo", "proceso_padre": "bash"},
+        )
+        registrar_evidencia(
+            alerta,
+            {"recolectar": ["nombre_proceso", "cuenta_usuario", "proceso_padre"]},
+            configuracion_simulada,
+        )
+        datos = json.loads(next(tmp_path.glob("*_evidencia.json")).read_text(encoding="utf-8"))
+        assert datos["datos_recolectados"]["nombre_proceso"] == "sudo"
+        assert datos["datos_recolectados"]["cuenta_usuario"] == "jperez"
+        assert datos["datos_recolectados"]["proceso_padre"] == "bash"
+
+    def test_evidencia_relativa_se_resuelve_contra_raiz_repo(
+        self, alerta_fuerza_bruta, configuracion_simulada, tmp_path, monkeypatch
+    ):
+        monkeypatch.chdir(tmp_path)
+        relativo = "logs/evidencia_test_relativa"
+        configuracion_simulada["general"]["directorio_evidencia"] = relativo
+        resultado = registrar_evidencia(
+            alerta_fuerza_bruta, {"recolectar": ["ip_origen"]}, configuracion_simulada
+        )
+        assert resultado.exitoso is True
+        destino = resolver_ruta(relativo)
+        try:
+            assert destino == (RAIZ_MODELOS / relativo).resolve()
+            assert list(destino.glob("*_evidencia.json"))
+            assert not (tmp_path / relativo).exists()
+        finally:
+            if destino.exists():
+                for archivo in destino.glob("*"):
+                    archivo.unlink()
+                destino.rmdir()
 
     def test_evidencia_no_sobrescribe_archivos(
         self, alerta_fuerza_bruta, configuracion_simulada, tmp_path

@@ -26,7 +26,10 @@ tickets:
     tipo_incidencia: "Incidente"
     timeout_segundos: 15
     usar_account_id: true  # Jira Cloud requiere assignee.accountId
-    # account_id: "..."  # opcional; si se omite se usa el valor de 'asignado' del playbook
+    # account_id: "557058:xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+    # Obligatorio para asignar tickets en Cloud. Los nombres de equipo del
+    # playbook (equipo-soc) no son account IDs; si falta account_id el ticket
+    # se crea sin assignee.
     # Configurar via variables de entorno: JIRA_USUARIO, JIRA_TOKEN_API
 
 firewall:
