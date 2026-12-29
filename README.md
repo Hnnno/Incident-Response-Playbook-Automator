@@ -236,7 +236,7 @@ Campos opcionales: `severidad` (default: `media`), `timestamp` (default: momento
 
 `timestamp` acepta:
 
-- ISO-8601, con o sin zona (`2024-11-15T14:32:00`, `2024-11-15T14:32:00Z`, `2024-11-15T16:32:00+02:00`)
+- ISO-8601, con o sin zona, inclusive forma compacta (`2024-11-15T14:32:00`, `2024-11-15T14:32:00Z`, `2024-11-15T16:32:00+02:00`, `20240115`)
 - Epoch Unix en segundos o milisegundos, como numero o string numerico (`1700000000`, `1700000000000`)
 
 Los epoch se interpretan en UTC. Si el valor absoluto es mayor o igual a `1e12`, se trata como milisegundos; si no, como segundos. Un timestamp invalido hace fallar el parseo de esa alerta.

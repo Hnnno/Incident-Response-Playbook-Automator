@@ -34,6 +34,17 @@ class TestParserTimestamps:
         assert alerta.timestamp == datetime(2024, 1, 15, 10, 30, tzinfo=timezone.utc)
 
     @pytest.mark.parametrize(
+        ("timestamp", "esperado"),
+        [
+            ("20240115", datetime(2024, 1, 15, tzinfo=timezone.utc)),
+            ("20240115T103000", datetime(2024, 1, 15, 10, 30, tzinfo=timezone.utc)),
+        ],
+    )
+    def test_timestamp_iso_compacto_no_se_trata_como_epoch(self, timestamp, esperado):
+        alerta = _parsear(timestamp=timestamp)
+        assert alerta.timestamp == esperado
+
+    @pytest.mark.parametrize(
         "timestamp",
         [
             EPOCH_SEGUNDOS,

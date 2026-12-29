@@ -53,18 +53,24 @@ class ParserAlertas:
         # bool es subclase de int; True/False no son epoch Unix.
         if timestamp_raw is True or timestamp_raw is False:
             raise ValueError(f"Timestamp invalido: {timestamp_raw!r}")
-        epoch = self._extraer_epoch(timestamp_raw)
-        if epoch is not None:
-            return self._datetime_desde_epoch(epoch, timestamp_raw)
 
         if isinstance(timestamp_raw, str):
             texto = timestamp_raw.strip()
             if not texto:
                 return ahora_utc()
+            # ISO-8601 primero: fechas compactas como 20240115 son digit-only
+            # y float() las tomaria como epoch de 1970.
             try:
                 return datetime.fromisoformat(texto)
-            except ValueError as exc:
-                raise ValueError(f"Timestamp invalido: {timestamp_raw!r}") from exc
+            except ValueError:
+                epoch = self._extraer_epoch(texto)
+                if epoch is not None:
+                    return self._datetime_desde_epoch(epoch, timestamp_raw)
+                raise ValueError(f"Timestamp invalido: {timestamp_raw!r}")
+
+        epoch = self._extraer_epoch(timestamp_raw)
+        if epoch is not None:
+            return self._datetime_desde_epoch(epoch, timestamp_raw)
 
         raise ValueError(f"Timestamp invalido: {timestamp_raw!r}")
 
