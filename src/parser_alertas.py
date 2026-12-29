@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 from collections.abc import Generator
 from datetime import datetime, timezone
 from pathlib import Path
@@ -32,16 +33,81 @@ class ParserAlertas:
 
     MAPA_TIPO: ClassVar[dict[str, TipoAlerta]] = {t.value: t for t in TipoAlerta}
 
+    # Epoch actual en segundos ronda 1e9; en milisegundos, 1e12.
+    # 1e12 segundos caeria en el año 33658, asi que el umbral no colisiona
+    # con timestamps Unix de exportaciones SIEM/EDR contemporaneas.
+    UMBRAL_EPOCH_MILISEGUNDOS: ClassVar[float] = 1_000_000_000_000
+
     def _normalizar_timestamp(self, timestamp_raw) -> datetime:
-        if not timestamp_raw:
+        if timestamp_raw is None or timestamp_raw == "":
             return ahora_utc()
         if isinstance(timestamp_raw, datetime):
             timestamp = timestamp_raw
         else:
-            timestamp = datetime.fromisoformat(str(timestamp_raw))
+            timestamp = self._parsear_timestamp(timestamp_raw)
         if timestamp.tzinfo is None:
             return timestamp.replace(tzinfo=timezone.utc)
         return timestamp.astimezone(timezone.utc)
+
+    def _parsear_timestamp(self, timestamp_raw) -> datetime:
+        # bool es subclase de int; True/False no son epoch Unix.
+        if timestamp_raw is True or timestamp_raw is False:
+            raise ValueError(f"Timestamp invalido: {timestamp_raw!r}")
+
+        if isinstance(timestamp_raw, str):
+            texto = timestamp_raw.strip()
+            if not texto:
+                return ahora_utc()
+            # ISO-8601 primero: fechas compactas como 20240115 son digit-only
+            # y float() las tomaria como epoch de 1970.
+            try:
+                return datetime.fromisoformat(texto)
+            except ValueError:
+                epoch = self._extraer_epoch(texto)
+                if epoch is not None:
+                    return self._datetime_desde_epoch(epoch, timestamp_raw)
+                raise ValueError(f"Timestamp invalido: {timestamp_raw!r}")
+
+        epoch = self._extraer_epoch(timestamp_raw)
+        if epoch is not None:
+            return self._datetime_desde_epoch(epoch, timestamp_raw)
+
+        raise ValueError(f"Timestamp invalido: {timestamp_raw!r}")
+
+    def _extraer_epoch(self, timestamp_raw) -> float | None:
+        if timestamp_raw is True or timestamp_raw is False:
+            return None
+        if isinstance(timestamp_raw, (int, float)):
+            numero = float(timestamp_raw)
+            if not math.isfinite(numero):
+                raise ValueError(f"Timestamp invalido: {timestamp_raw!r}")
+            return numero
+        if isinstance(timestamp_raw, str):
+            texto = timestamp_raw.strip()
+            if not texto:
+                return None
+            try:
+                numero = float(texto)
+            except ValueError:
+                return None
+            if not math.isfinite(numero):
+                raise ValueError(f"Timestamp invalido: {timestamp_raw!r}")
+            return numero
+        return None
+
+    def _datetime_desde_epoch(self, epoch: float, original) -> datetime:
+        segundos = (
+            epoch / 1000.0 if abs(epoch) >= self.UMBRAL_EPOCH_MILISEGUNDOS else epoch
+        )
+        try:
+            return datetime.fromtimestamp(segundos, tz=timezone.utc)
+        except (OverflowError, OSError, ValueError) as exc:
+            raise ValueError(f"Timestamp invalido: {original!r}") from exc
+
+    def _normalizar_tipo_alerta(self, valor) -> str:
+        if valor is None:
+            return ""
+        return "_".join(str(valor).strip().lower().replace("-", "_").split())
 
     def _resolver_severidad(self, valor) -> Severidad:
         if valor is None or str(valor).strip() == "":
@@ -63,7 +129,7 @@ class ParserAlertas:
                 f"Cada alerta debe ser un objeto JSON/dict, se recibio {type(datos).__name__}"
             )
         try:
-            tipo_raw = str(datos.get("tipo_alerta", "")).lower()
+            tipo_raw = self._normalizar_tipo_alerta(datos.get("tipo_alerta"))
             tipo = self.MAPA_TIPO.get(tipo_raw, TipoAlerta.DESCONOCIDO)
             if tipo_raw and tipo is TipoAlerta.DESCONOCIDO:
                 logger.warning("Tipo de alerta desconocido %r; se usara 'desconocido'", tipo_raw)
