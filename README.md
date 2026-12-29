@@ -58,7 +58,8 @@ Incident-Response-Playbook-Automator/
 ├── alertas/
 │   └── alertas_muestra.json  # Alertas de ejemplo para demo y pruebas
 ├── tests/
-│   └── test_playbook.py      # Tests unitarios (pytest)
+│   ├── test_playbook.py      # Tests unitarios (pytest)
+│   └── test_parser_alertas.py  # Casos borde de timestamps y tipo_alerta
 ├── .github/workflows/ci.yml  # ruff check . && pytest -q
 ├── logs/                     # Se crea en ejecucion (ignorado por git)
 │   ├── evidencia/            # Archivos JSON de evidencia por incidente
@@ -232,6 +233,13 @@ Las alertas se definen como objetos JSON con los siguientes campos:
 
 Campos requeridos: `tipo_alerta`, `ip_origen` (IPv4 o IPv6 valida).
 Campos opcionales: `severidad` (default: `media`), `timestamp` (default: momento actual UTC), `usuario_objetivo`, `host_objetivo`, `detalles`.
+
+`timestamp` acepta:
+
+- ISO-8601, con o sin zona (`2024-11-15T14:32:00`, `2024-11-15T14:32:00Z`, `2024-11-15T16:32:00+02:00`)
+- Epoch Unix en segundos o milisegundos, como numero o string numerico (`1700000000`, `1700000000000`)
+
+Los epoch se interpretan en UTC. Si el valor absoluto es mayor o igual a `1e12`, se trata como milisegundos; si no, como segundos. Un timestamp invalido hace fallar el parseo de esa alerta.
 
 Las alertas de muestra usan rangos de documentacion RFC 5737 (`203.0.113.0/24`, `198.51.100.0/24`, `192.0.2.0/24`).
 
