@@ -20,6 +20,7 @@ Repositorio: [https://github.com/Hnnno/Incident-Response-Playbook-Automator](htt
 - [Agregar una nueva accion](#agregar-una-nueva-accion)
 - [Configuracion para produccion](#configuracion-para-produccion)
 - [Tests](#tests)
+- [SLM local](#slm-local)
 - [Roadmap](#roadmap)
 
 ---
@@ -52,6 +53,7 @@ Incident-Response-Playbook-Automator/
 │   ├── modelos_alerta.py     # Dataclasses: Alerta, ResultadoAccion, ReporteEjecucion
 │   ├── parser_alertas.py     # Ingesta desde archivo JSON o dict
 │   ├── motor_playbook.py     # Motor de ejecucion paso a paso
+│   ├── slm/                  # Clasificador SLM + baseline (JSON validado)
 │   └── acciones/
 │       └── __init__.py       # bloquear_ip, aislar_host, deshabilitar_cuenta,
 │                             # enviar_notificacion, crear_ticket, registrar_evidencia
@@ -78,6 +80,8 @@ Incident-Response-Playbook-Automator/
 | `escalada_privilegios`  | T1068     | Critica   | Deshabilitar cuenta → Email → Ticket → Evidencia            |
 | `exfiltracion_datos`    | T1048     | Critica   | Bloquear IP (24h) → Email → Ticket → Evidencia              |
 | `escaneo_puertos`       | T1046     | Media     | Bloquear IP (30min) → Email → Ticket                        |
+| `phishing`              | T1566     | Alta      | Email → Ticket → Evidencia                                  |
+| `acceso_anomalo_cloud`  | T1078     | Alta      | Deshabilitar cuenta → Email → Ticket → Evidencia            |
 
 ---
 
@@ -389,6 +393,20 @@ CI (`.github/workflows/ci.yml`) ejecuta `ruff check .` y `pytest -q` en cada pus
 
 ---
 
+## SLM local
+
+Hay un clasificador de alertas con un SLM liviano (default: SmolLM2-360M-Instruct + LoRA) y un baseline de reglas sin dependencias extra. La salida es JSON validado (`tipo`, `severidad`, `resumen`, `accion_recomendada`). El dataset es **sintetico**. Las dependencias pesadas viven en `requirements-slm.txt` y CI no las instala. Resultados medidos: [docs/slm_resultados.md](docs/slm_resultados.md).
+
+```bash
+python scripts/generar_dataset_slm.py
+PYTHONPATH=src python -m slm --baseline --parsear --archivo alertas/alertas_muestra.json
+python src/principal.py --clasificar-slm --slm-modo baseline
+```
+
+Documentacion completa: [docs/slm.md](docs/slm.md). Export GGUF Q4_K_M: [docs/slm_export_gguf.md](docs/slm_export_gguf.md).
+
+---
+
 ## Roadmap
 
 - [ ] Endpoint REST con FastAPI para recibir alertas desde SIEMs externos
@@ -399,6 +417,7 @@ CI (`.github/workflows/ci.yml`) ejecuta `ruff check .` y `pytest -q` en cada pus
 - [ ] Integracion real de EDR/IAM para `aislar_host` y `deshabilitar_cuenta`
 - [ ] Deploy serverless en AWS Lambda
 - [ ] Dashboard de metricas con Grafana
+- [ ] SLM: evaluar con alertas reales anonimizadas y servir GGUF via Ollama
 
 ---
 

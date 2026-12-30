@@ -71,6 +71,8 @@ class TipoAlerta(str, Enum):
     ESCALADA_PRIVILEGIOS = "escalada_privilegios"
     EXFILTRACION_DATOS = "exfiltracion_datos"
     ESCANEO_PUERTOS = "escaneo_puertos"
+    PHISHING = "phishing"
+    ACCESO_ANOMALO_CLOUD = "acceso_anomalo_cloud"
     DESCONOCIDO = "desconocido"
 
 

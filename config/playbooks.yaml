@@ -111,3 +111,45 @@ playbooks:
           titulo: "Escaneo de Puertos - IP Bloqueada Temporalmente"
           categoria: "reconocimiento"
           asignado: "equipo-soc"
+
+  phishing:
+    nombre: "Campana de Phishing Detectada"
+    descripcion: "Correo o enlace de phishing dirigido a usuarios internos"
+    severidad: alta
+    mitre_ttp: "T1566"
+    pasos:
+      - accion: enviar_notificacion
+        parametros:
+          asunto: "[ALERTA] Posible phishing"
+          prioridad: alta
+      - accion: crear_ticket
+        parametros:
+          titulo: "Phishing - Investigar correo y destinatarios"
+          categoria: "phishing"
+          asignado: "equipo-soc"
+      - accion: registrar_evidencia
+        parametros:
+          recolectar: ["usuario_objetivo", "ip_origen", "asunto", "remitente"]
+
+  acceso_anomalo_cloud:
+    nombre: "Acceso Anomalo Cloud / IAM"
+    descripcion: "Inicio de sesion o cambio IAM inusual en un proveedor cloud"
+    severidad: alta
+    mitre_ttp: "T1078"
+    pasos:
+      - accion: deshabilitar_cuenta
+        parametros:
+          notificar_gerente: true
+          razon: "Acceso anomalo cloud/IAM"
+      - accion: enviar_notificacion
+        parametros:
+          asunto: "[ALERTA] Acceso anomalo cloud/IAM"
+          prioridad: alta
+      - accion: crear_ticket
+        parametros:
+          titulo: "Acceso Anomalo Cloud - Cuenta en revision"
+          categoria: "acceso_indebido"
+          asignado: "equipo-iam"
+      - accion: registrar_evidencia
+        parametros:
+          recolectar: ["usuario_objetivo", "ip_origen", "region", "evento"]

@@ -37,3 +37,8 @@ htmlcov/
 # Secretos locales
 .env
 .env.*
+
+# SLM: adaptadores, checkpoints y evaluaciones locales
+output/
+*.gguf
+wandb/

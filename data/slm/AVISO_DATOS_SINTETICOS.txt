@@ -1,0 +1,1 @@
+DATOS SINTETICOS DE EJEMPLO: generados para entrenar/evaluar el SLM. No corresponden a incidentes, usuarios ni IPs reales.
