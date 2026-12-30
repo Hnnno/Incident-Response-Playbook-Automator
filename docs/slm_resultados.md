@@ -54,7 +54,7 @@ SLM + reparacion sobre los primeros 16 ejemplos de test (la inferencia CPU con t
 | accuracy severidad | 0.6875 | 0.6875 |
 | macro-F1 severidad | 0.5952 | 0.5952 |
 | JSON valido final | 1.0000 | 1.0000 |
-| JSON valido crudo | — | 0.1250 |
+| JSON valido crudo | — | 0.1250 (medido con el parser tolerante; el script ahora exige JSON estricto) |
 | ROUGE-L resumen | 0.3295 | 0.2937 |
 | cobertura palabras clave | 0.2505 | 0.2366 |
 

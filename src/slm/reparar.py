@@ -78,6 +78,11 @@ def parsear_y_reparar(
     except ValueError:
         datos = _extraer_campos_sueltos(texto)
 
+    if _parece_alerta_eco(datos):
+        if respaldo is None:
+            raise ValueError("la salida repite la alerta y no trae clasificacion")
+        return validar_salida(_normalizar_campos(respaldo, respaldo=respaldo))
+
     reparado = _normalizar_campos(datos, respaldo=respaldo)
     try:
         return validar_salida(reparado)
@@ -116,7 +121,7 @@ def _normalizar_campos(
     respaldo: dict[str, str] | None,
 ) -> dict[str, str]:
     respaldo = respaldo or {}
-    tipo = resolver_tipo(datos.get("tipo") or datos.get("tipo_alerta") or datos.get("tipo_incidente"))
+    tipo = resolver_tipo(datos.get("tipo") or datos.get("tipo_incidente"))
     if tipo is None:
         tipo = resolver_tipo(respaldo.get("tipo")) or "desconocido"
 
@@ -157,6 +162,32 @@ def _texto_o_none(valor: object) -> str | None:
         return None
     texto = " ".join(str(valor).split())
     return texto or None
+
+
+def _parece_alerta_eco(datos: dict[str, Any]) -> bool:
+    """True si el modelo devolvio la alerta de entrada en vez de una clasificacion."""
+    if not datos:
+        return False
+    if datos.get("resumen") or datos.get("accion_recomendada") or datos.get("summary"):
+        return False
+    return any(clave in datos for clave in ("tipo_alerta", "ip_origen", "detalles", "log_crudo"))
+
+
+def json_estricto_valido(texto: str) -> bool:
+    """True solo si el texto es JSON estricto y cumple el esquema, sin reparar."""
+    from slm.esquema import es_salida_valida
+
+    if texto is None:
+        return False
+    bruto = str(texto).strip()
+    if bruto.startswith("```"):
+        bruto = re.sub(r"^```(?:json)?\s*", "", bruto, flags=re.IGNORECASE)
+        bruto = re.sub(r"\s*```$", "", bruto).strip()
+    try:
+        datos = json.loads(bruto)
+    except json.JSONDecodeError:
+        return False
+    return es_salida_valida(datos)
 
 
 def _es_etiqueta_corta(texto: str) -> bool:

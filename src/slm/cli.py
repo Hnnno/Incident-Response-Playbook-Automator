@@ -59,8 +59,11 @@ def main(argv: list[str] | None = None) -> int:
     for item in alertas:
         if args.parsear:
             parseada = parser_alertas.desde_dict(item)
+            crudo = item if isinstance(item, dict) else {}
             salida = analizar_desde_parser(
                 parseada,
+                log_crudo=crudo.get("log_crudo"),
+                fuente_sensor=crudo.get("fuente_sensor"),
                 modo=modo,
                 ruta_adaptador=args.adaptador,
                 modelo_base=args.modelo_base,

@@ -9,15 +9,16 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ / "src"))
 
-from slm.constantes import MODELO_BASE_DEFAULT
+from slm.carga import kwargs_dtype, resolver_modelo_base
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Fusiona LoRA + modelo base")
-    parser.add_argument("--modelo-base", default=MODELO_BASE_DEFAULT)
+    parser.add_argument("--modelo-base", default=None)
     parser.add_argument("--adaptador", default=str(RAIZ / "output" / "slm-lora"))
     parser.add_argument("--salida", default=str(RAIZ / "output" / "slm-merged"))
     args = parser.parse_args(argv)
+    modelo_base = resolver_modelo_base(args.adaptador, args.modelo_base)
 
     try:
         import torch
@@ -27,11 +28,11 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Instalar requirements-slm.txt. Detalle: {exc}", file=sys.stderr)
         return 1
 
-    tokenizer = AutoTokenizer.from_pretrained(args.modelo_base, trust_remote_code=False)
+    tokenizer = AutoTokenizer.from_pretrained(modelo_base, trust_remote_code=False)
     modelo = AutoModelForCausalLM.from_pretrained(
-        args.modelo_base,
-        dtype=torch.float16 if torch.cuda.is_available() else torch.float32,
+        modelo_base,
         trust_remote_code=False,
+        **kwargs_dtype(torch.float16 if torch.cuda.is_available() else torch.float32),
     )
     modelo = PeftModel.from_pretrained(modelo, args.adaptador)
     fusionado = modelo.merge_and_unload()

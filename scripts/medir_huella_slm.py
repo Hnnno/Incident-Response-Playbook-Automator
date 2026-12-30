@@ -12,7 +12,7 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ / "src"))
 
-from slm.constantes import MODELO_BASE_DEFAULT
+from slm.carga import kwargs_dtype, resolver_modelo_base
 from slm.dataset import cargar_jsonl
 from slm.inferencia import analizar_alerta, normalizar_entrada
 
@@ -29,13 +29,24 @@ def _bytes_directorio(ruta: Path) -> int:
     return total
 
 
-def _rss_mb() -> float:
-    # Linux: VmRSS en kB
-    status = Path("/proc/self/status").read_text(encoding="utf-8")
-    for linea in status.splitlines():
-        if linea.startswith("VmRSS:"):
-            return int(linea.split()[1]) / 1024.0
-    return -1.0
+def _rss_mb() -> float | None:
+    """RSS en MB. En Linux usa /proc; en otros SO intenta resource."""
+    status = Path("/proc/self/status")
+    if status.exists():
+        for linea in status.read_text(encoding="utf-8").splitlines():
+            if linea.startswith("VmRSS:"):
+                return int(linea.split()[1]) / 1024.0
+        return None
+    try:
+        import resource
+
+        uso = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    except (ImportError, AttributeError):
+        return None
+    # macOS informa bytes; Linux (si llegara aca) informa KiB.
+    if sys.platform == "darwin":
+        return uso / (1024.0 * 1024.0)
+    return uso / 1024.0
 
 
 def _mb(num_bytes: int) -> float:
@@ -44,7 +55,7 @@ def _mb(num_bytes: int) -> float:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Mide huella y latencia del SLM en CPU")
-    parser.add_argument("--modelo-base", default=MODELO_BASE_DEFAULT)
+    parser.add_argument("--modelo-base", default=None)
     parser.add_argument("--adaptador", default=str(RAIZ / "output" / "slm-lora"))
     parser.add_argument("--fusionado", default=str(RAIZ / "output" / "slm-merged"))
     parser.add_argument("--gguf-f16", default=str(RAIZ / "output" / "slm-f16.gguf"))
@@ -53,9 +64,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--n-latencia", type=int, default=8)
     parser.add_argument("--salida", default=str(RAIZ / "output" / "slm-huella.json"))
     args = parser.parse_args(argv)
+    modelo_base = resolver_modelo_base(args.adaptador, args.modelo_base)
 
     informe: dict = {
-        "modelo_base": args.modelo_base,
+        "modelo_base": modelo_base,
         "dispositivo": "cpu",
         "parametros": None,
         "disco_mb": {
@@ -70,7 +82,10 @@ def main(argv: list[str] | None = None) -> int:
     }
 
     rss_inicio = _rss_mb()
-    informe["ram_rss_mb"]["proceso_inicio"] = round(rss_inicio, 1)
+    if rss_inicio is None:
+        informe["notas"].append("RSS no disponible en este sistema; se omite RAM")
+    else:
+        informe["ram_rss_mb"]["proceso_inicio"] = round(rss_inicio, 1)
 
     adaptador = Path(args.adaptador)
     if not adaptador.exists():
@@ -87,9 +102,9 @@ def main(argv: list[str] | None = None) -> int:
         _guardar(args.salida, informe)
         return 0
 
-    tokenizer = AutoTokenizer.from_pretrained(args.modelo_base, trust_remote_code=False)
+    tokenizer = AutoTokenizer.from_pretrained(modelo_base, trust_remote_code=False)
     modelo = AutoModelForCausalLM.from_pretrained(
-        args.modelo_base, dtype=torch.float32, trust_remote_code=False
+        modelo_base, trust_remote_code=False, **kwargs_dtype(torch.float32)
     )
     n_base = sum(p.numel() for p in modelo.parameters())
     modelo = PeftModel.from_pretrained(modelo, str(adaptador))
@@ -101,12 +116,13 @@ def main(argv: list[str] | None = None) -> int:
         "lora_entrenables": int(n_lora),
     }
     rss_cargado = _rss_mb()
-    informe["ram_rss_mb"]["tras_cargar_fp32_lora"] = round(rss_cargado, 1)
-    informe["ram_rss_mb"]["delta_carga"] = round(rss_cargado - rss_inicio, 1)
+    if rss_cargado is not None and rss_inicio is not None:
+        informe["ram_rss_mb"]["tras_cargar_fp32_lora"] = round(rss_cargado, 1)
+        informe["ram_rss_mb"]["delta_carga"] = round(rss_cargado - rss_inicio, 1)
 
     from slm.modelo import cargar_generador
 
-    generador = cargar_generador(args.modelo_base, adaptador)
+    generador = cargar_generador(modelo_base, adaptador)
     registros = cargar_jsonl(args.datos)[: max(1, args.n_latencia)]
     # warmup
     entrada0 = normalizar_entrada(registros[0])
@@ -125,7 +141,9 @@ def main(argv: list[str] | None = None) -> int:
         "max": round(max(tiempos), 3),
         "p50": round(sorted(tiempos)[len(tiempos) // 2], 3),
     }
-    informe["ram_rss_mb"]["tras_inferencia"] = round(_rss_mb(), 1)
+    rss_final = _rss_mb()
+    if rss_final is not None:
+        informe["ram_rss_mb"]["tras_inferencia"] = round(rss_final, 1)
     informe["tokenizer_vocab"] = int(getattr(tokenizer, "vocab_size", 0) or 0)
 
     if informe["disco_mb"]["gguf_q4_k_m"] == 0:

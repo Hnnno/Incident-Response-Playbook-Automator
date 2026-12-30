@@ -23,7 +23,31 @@ def asegurar_llama_cpp() -> Path:
     convert = LLAMA_DIR / "convert_hf_to_gguf.py"
     if not convert.exists():
         raise FileNotFoundError(f"No esta convert_hf_to_gguf.py en {LLAMA_DIR}")
+    _instalar_deps_conversion()
     return convert
+
+
+def _instalar_deps_conversion() -> None:
+    """Instala gguf y el requirements de conversion sin reinstalar torch."""
+    req = LLAMA_DIR / "requirements" / "requirements-convert_hf_to_gguf.txt"
+    try:
+        import gguf  # noqa: F401
+    except ImportError:
+        run([sys.executable, "-m", "pip", "install", "-q", "gguf"])
+    if req.exists():
+        run(
+            [
+                sys.executable,
+                "-m",
+                "pip",
+                "install",
+                "-q",
+                "-r",
+                str(req),
+                "--upgrade-strategy",
+                "only-if-needed",
+            ]
+        )
 
 
 def compilar_quantize() -> Path:

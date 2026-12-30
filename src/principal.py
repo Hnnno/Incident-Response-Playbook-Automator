@@ -175,6 +175,32 @@ def cargar_configuracion(ruta_config: str | Path) -> dict:
     return configuracion
 
 
+def _leer_alertas_crudas(ruta) -> list[dict]:
+    path = resolver_ruta(ruta)
+    with open(path, encoding="utf-8") as fh:
+        datos = json.load(fh)
+    if isinstance(datos, dict):
+        return [datos]
+    if isinstance(datos, list):
+        return [item for item in datos if isinstance(item, dict)]
+    return []
+
+
+def _adjuntar_texto_crudo(alertas, crudos: list[dict], parser_alertas: ParserAlertas) -> None:
+    """Conserva log_crudo/fuente_sensor, que ParserAlertas no copia al objeto Alerta."""
+    indice = 0
+    for crudo in crudos:
+        if indice >= len(alertas):
+            break
+        try:
+            parser_alertas.desde_dict(crudo)
+        except (TypeError, ValueError):
+            continue
+        alertas[indice].log_crudo = crudo.get("log_crudo")
+        alertas[indice].fuente_sensor = crudo.get("fuente_sensor")
+        indice += 1
+
+
 def _clasificar_con_slm(alerta, modo: str, log: logging.Logger) -> dict:
     """Hook del pipeline: importa slm de forma perezosa y nunca tumba la ejecucion."""
     try:
@@ -258,12 +284,17 @@ def main(argv: list[str] | None = None) -> int:
             ruta_alertas = resolver_ruta(args.archivo_alertas)
             alertas = list(parser_alertas.desde_archivo_json(ruta_alertas))
             log.info("Alertas cargadas desde archivo: %s", len(alertas))
+            crudos = _leer_alertas_crudas(ruta_alertas)
         else:
             log.info("Usando alertas de muestra (no se especifico --archivo-alertas)")
             alertas = obtener_alertas_muestra()
+            crudos = _leer_alertas_crudas(RAIZ_REPO / "alertas" / "alertas_muestra.json")
     except (OSError, TypeError, ValueError) as e:
         log.error("Error cargando alertas: %s", e)
         return 1
+
+    if args.clasificar_slm:
+        _adjuntar_texto_crudo(alertas, crudos, parser_alertas)
 
     ruta_playbooks = resolver_ruta(args.playbooks)
     try:

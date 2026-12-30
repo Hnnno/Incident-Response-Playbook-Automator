@@ -31,11 +31,13 @@ def cargar_generador(
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
 
+    from slm.carga import kwargs_dtype
+
     dtype = torch.float16 if torch.cuda.is_available() else torch.float32
     modelo = AutoModelForCausalLM.from_pretrained(
         modelo_base,
-        dtype=dtype,
         trust_remote_code=False,
+        **kwargs_dtype(dtype),
     )
     modelo = PeftModel.from_pretrained(modelo, str(ruta))
     modelo.eval()

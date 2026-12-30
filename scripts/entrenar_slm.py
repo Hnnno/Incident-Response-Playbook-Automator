@@ -17,6 +17,7 @@ from typing import Any
 RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ / "src"))
 
+from slm.carga import kwargs_dtype
 from slm.dataset import cargar_jsonl, guardar_dataset
 
 
@@ -142,9 +143,22 @@ def main(argv: list[str] | None = None) -> int:
         dtype = torch.float32
         if usar_cuda:
             dtype = torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
-        modelo_kwargs["dtype"] = dtype
+        modelo_kwargs.update(kwargs_dtype(dtype))
 
-    modelo = AutoModelForCausalLM.from_pretrained(modelo_id, **modelo_kwargs)
+    try:
+        modelo = AutoModelForCausalLM.from_pretrained(modelo_id, **modelo_kwargs)
+    except Exception as exc:
+        if not usar_qlora:
+            raise
+        print(f"Carga QLoRA fallo ({exc}); se sigue con LoRA denso.")
+        usar_qlora = False
+        modelo_kwargs.pop("quantization_config", None)
+        modelo_kwargs.pop("device_map", None)
+        dtype = torch.bfloat16 if usar_cuda and torch.cuda.is_bf16_supported() else (
+            torch.float16 if usar_cuda else torch.float32
+        )
+        modelo_kwargs.update(kwargs_dtype(dtype))
+        modelo = AutoModelForCausalLM.from_pretrained(modelo_id, **modelo_kwargs)
     if not usar_cuda:
         modelo.to("cpu")
 

@@ -8,7 +8,6 @@ Orden de resolucion:
 
 from __future__ import annotations
 
-import json
 import logging
 import os
 from collections.abc import Callable
@@ -17,7 +16,7 @@ from typing import Any
 
 from modelos_alerta import RAIZ_REPO
 from slm.baseline import clasificar_baseline
-from slm.constantes import MODELO_BASE_DEFAULT
+from slm.carga import resolver_modelo_base
 from slm.esquema import ErrorEsquema, es_salida_valida, validar_salida
 from slm.prompt import construir_mensajes
 from slm.reparar import parsear_y_reparar
@@ -89,6 +88,9 @@ def analizar_desde_parser(
     datos = normalizar_entrada(alerta_parseada)
     if log_crudo:
         datos["log_crudo"] = log_crudo
+    fuente = kwargs.pop("fuente_sensor", None)
+    if fuente:
+        datos["fuente_sensor"] = fuente
     return analizar_alerta(datos, **kwargs)
 
 
@@ -103,7 +105,12 @@ def normalizar_entrada(alerta: dict[str, Any] | Any) -> dict[str, Any]:
             return interno
         return datos
     if hasattr(alerta, "a_dict"):
-        return alerta.a_dict()
+        datos = alerta.a_dict()
+        if getattr(alerta, "log_crudo", None):
+            datos["log_crudo"] = alerta.log_crudo
+        if getattr(alerta, "fuente_sensor", None):
+            datos["fuente_sensor"] = alerta.fuente_sensor
+        return datos
     raise TypeError("La alerta debe ser un dict, un registro de dataset o un objeto Alerta")
 
 
@@ -116,18 +123,6 @@ def salida_cruda_es_valida(texto: str) -> bool:
         return False
 
 
-def _modelo_desde_adaptador(ruta: Path) -> str | None:
-    config = ruta / "adapter_config.json"
-    if not config.exists():
-        return None
-    try:
-        datos = json.loads(config.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    valor = datos.get("base_model_name_or_path")
-    return str(valor) if valor else None
-
-
 def _cargar_generador_si_posible(
     ruta_adaptador: str | Path | None,
     modelo_base: str | None,
@@ -138,11 +133,9 @@ def _cargar_generador_si_posible(
         or os.environ.get("SLM_ADAPTADOR")
         or RUTA_ADAPTADOR_DEFAULT
     )
-    modelo = (
-        modelo_base
-        or os.environ.get("SLM_MODELO_BASE")
-        or _modelo_desde_adaptador(ruta)
-        or MODELO_BASE_DEFAULT
+    modelo = resolver_modelo_base(
+        ruta,
+        modelo_base or os.environ.get("SLM_MODELO_BASE"),
     )
     if not ruta.exists():
         if exigir:

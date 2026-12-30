@@ -11,7 +11,7 @@ RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ / "src"))
 
 from slm.baseline import clasificar_baseline
-from slm.constantes import MODELO_BASE_DEFAULT
+from slm.carga import resolver_modelo_base
 from slm.dataset import cargar_jsonl
 from slm.esquema import es_salida_valida
 from slm.inferencia import analizar_alerta
@@ -23,7 +23,7 @@ from slm.metricas import (
     rouge_l,
     tasa_validez,
 )
-from slm.reparar import extraer_json
+from slm.reparar import json_estricto_valido
 
 
 def _entrada(registro: dict) -> dict:
@@ -57,18 +57,14 @@ def evaluar_modelo(registros: list[dict], adaptador: str, modelo_base: str | Non
     from slm.prompt import construir_mensajes
 
     generador = cargar_generador(
-        modelo_base=modelo_base or MODELO_BASE_DEFAULT,
+        modelo_base=resolver_modelo_base(adaptador, modelo_base),
         ruta_adaptador=adaptador,
     )
     for registro in registros:
         entrada = _entrada(registro)
         mensajes = construir_mensajes(entrada)
         crudo = generador(mensajes)
-        try:
-            parsed = extraer_json(crudo)
-            validos_crudos.append(es_salida_valida(parsed))
-        except (ValueError, TypeError):
-            validos_crudos.append(False)
+        validos_crudos.append(json_estricto_valido(crudo))
         pred = analizar_alerta(
             entrada,
             modo="modelo",

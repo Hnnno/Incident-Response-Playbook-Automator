@@ -137,6 +137,68 @@ def test_reparar_reemplaza_accion_que_es_solo_una_etiqueta():
     validar_salida(reparado)
 
 
+def test_reparar_no_acepta_alerta_eco_como_clasificacion():
+    respaldo = clasificar_baseline(
+        {
+            "tipo_alerta": "malware_detectado",
+            "ip_origen": "198.51.100.20",
+            "severidad": "critica",
+            "host_objetivo": "ws-rrhh-01",
+            "log_crudo": "EDR malware quarantine",
+            "detalles": {"familia_malware": "Trojan"},
+        }
+    )
+    eco = json.dumps(
+        {
+            "tipo_alerta": "fuerza_bruta",
+            "ip_origen": "203.0.113.9",
+            "severidad": "alta",
+            "detalles": {"intentos_fallidos": 9},
+        }
+    )
+    reparado = parsear_y_reparar(eco, respaldo=respaldo)
+    assert reparado == respaldo
+    assert reparado["tipo"] == "malware_detectado"
+
+
+def test_json_estricto_no_cuenta_json_reparado():
+    from slm.reparar import json_estricto_valido
+
+    casi = "{'tipo': 'phishing', 'severidad': 'alta', 'resumen': 'Correo de phishing dirigido al usuario.', 'accion_recomendada': 'Aislar el correo y resetear credenciales.'}"
+    assert json_estricto_valido(casi) is False
+    bueno = json.dumps(
+        {
+            "tipo": "phishing",
+            "severidad": "alta",
+            "resumen": "Correo de phishing dirigido al usuario interno.",
+            "accion_recomendada": "Aislar el correo y resetear credenciales.",
+        }
+    )
+    assert json_estricto_valido(bueno) is True
+
+
+def test_parser_conserva_log_crudo_para_el_baseline():
+    from slm.inferencia import analizar_desde_parser
+
+    parser = ParserAlertas()
+    crudo = {
+        "tipo_alerta": "desconocido",
+        "ip_origen": "192.0.2.10",
+        "host_objetivo": "mail-gw-02",
+        "usuario_objetivo": "mgarcia",
+        "log_crudo": "EMAIL phishing subject='DocuSign' credential harvest",
+        "fuente_sensor": "email",
+    }
+    parseada = parser.desde_dict(crudo)
+    salida = analizar_desde_parser(
+        parseada,
+        log_crudo=crudo["log_crudo"],
+        fuente_sensor=crudo["fuente_sensor"],
+        modo="baseline",
+    )
+    assert salida["tipo"] == "phishing"
+
+
 def test_reparar_cae_a_respaldo_si_no_hay_json():
     respaldo = clasificar_baseline(
         {
