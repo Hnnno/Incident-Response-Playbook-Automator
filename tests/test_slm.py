@@ -160,6 +160,32 @@ def test_reparar_no_acepta_alerta_eco_como_clasificacion():
     assert reparado == respaldo
     assert reparado["tipo"] == "malware_detectado"
 
+    parcial = parsear_y_reparar(
+        json.dumps(
+            {
+                "tipo": "phishing",
+                "ip_origen": "192.0.2.10",
+                "accion": "Aislar el correo y resetear las credenciales del usuario.",
+            }
+        ),
+        respaldo=respaldo,
+    )
+    assert parcial["tipo"] == "phishing"
+    assert "correo" in parcial["accion_recomendada"]
+
+    con_alias = parsear_y_reparar(
+        json.dumps(
+            {
+                "tipo_alerta": "exfiltracion_datos",
+                "severidad": "critica",
+                "resumen": "Transferencia anomala de datos hacia un destino externo.",
+                "accion_recomendada": "Cortar el canal de salida y preservar los logs de red.",
+            }
+        ),
+        respaldo=respaldo,
+    )
+    assert con_alias["tipo"] == "exfiltracion_datos"
+
 
 def test_json_estricto_no_cuenta_json_reparado():
     from slm.reparar import json_estricto_valido

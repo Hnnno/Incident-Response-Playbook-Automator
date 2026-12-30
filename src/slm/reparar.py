@@ -121,7 +121,9 @@ def _normalizar_campos(
     respaldo: dict[str, str] | None,
 ) -> dict[str, str]:
     respaldo = respaldo or {}
-    tipo = resolver_tipo(datos.get("tipo") or datos.get("tipo_incidente"))
+    tipo = resolver_tipo(
+        datos.get("tipo") or datos.get("tipo_incidente") or datos.get("tipo_alerta")
+    )
     if tipo is None:
         tipo = resolver_tipo(respaldo.get("tipo")) or "desconocido"
 
@@ -168,7 +170,19 @@ def _parece_alerta_eco(datos: dict[str, Any]) -> bool:
     """True si el modelo devolvio la alerta de entrada en vez de una clasificacion."""
     if not datos:
         return False
-    if datos.get("resumen") or datos.get("accion_recomendada") or datos.get("summary"):
+    if any(
+        datos.get(clave)
+        for clave in (
+            "tipo",
+            "tipo_incidente",
+            "resumen",
+            "summary",
+            "accion_recomendada",
+            "accion",
+            "playbook",
+            "siguiente_paso",
+        )
+    ):
         return False
     return any(clave in datos for clave in ("tipo_alerta", "ip_origen", "detalles", "log_crudo"))
 
