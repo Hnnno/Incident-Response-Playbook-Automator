@@ -1,0 +1,37 @@
+# Configuracion del ajuste fino SLM (LoRA / QLoRA).
+# Prioridad: el modelo mas chico viable en CPU. SmolLM2-135M no emitio el
+# esquema; SmolLM2-360M si produjo tipo/resumen tras reparacion.
+
+modelo_base: "HuggingFaceTB/SmolLM2-360M-Instruct"
+# Mas chico (no default: no viable en el smoke): HuggingFaceTB/SmolLM2-135M-Instruct
+# Mas grande / mejor espanol zero-shot: Qwen/Qwen2.5-0.5B-Instruct
+
+directorio_datos: "data/slm"
+directorio_salida: "output/slm-lora"
+directorio_fusion: "output/slm-merged"
+
+epocas: 3
+learning_rate: 0.0002
+lora_r: 8
+lora_alpha: 16
+lora_dropout: 0.05
+max_length: 768
+batch_size: 2
+grad_accum: 4
+semilla: 42
+
+# QLoRA (4-bit) solo se activa si hay CUDA y bitsandbytes.
+usar_qlora: true
+
+# Modo tiny / smoke CPU: pisa varios valores al pasar --tiny
+tiny:
+  modelo_base: "HuggingFaceTB/SmolLM2-360M-Instruct"
+  epocas: 1
+  max_length: 768
+  batch_size: 1
+  grad_accum: 1
+  lora_r: 4
+  lora_alpha: 8
+  max_ejemplos_train: 64
+  max_ejemplos_eval: 16
+  max_steps: 80

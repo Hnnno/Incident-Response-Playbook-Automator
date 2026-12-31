@@ -1,0 +1,20 @@
+# Dependencias opcionales del SLM. CI del repo NO las instala.
+# Instalar PyTorch segun plataforma y luego:
+#   pip install -r requirements-slm.txt
+#
+# Default liviano viable: HuggingFaceTB/SmolLM2-360M-Instruct (Apache 2.0)
+# 135M no fue viable en el smoke; Qwen2.5-0.5B-Instruct queda como alternativa.
+
+torch>=2.2.0
+transformers>=4.51.0
+peft>=0.14.0
+trl>=0.17.0
+datasets>=2.18.0
+accelerate>=0.34.0
+sentencepiece>=0.1.99
+protobuf>=4.21.0
+pyyaml>=6.0
+jinja2>=3.1.6
+
+# QLoRA en GPU NVIDIA (Colab). En CPU no hace falta.
+bitsandbytes>=0.43.0; platform_system != "Darwin"

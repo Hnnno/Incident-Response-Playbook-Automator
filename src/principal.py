@@ -133,6 +133,28 @@ def construir_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Fuerza el modo simulacion, ignorando general.simulacion",
     )
+    parser.add_argument(
+        "--clasificar-slm",
+        action="store_true",
+        help=(
+            "Antes de cada playbook, clasifica la alerta con el SLM "
+            "(o el baseline si no hay modelo) y emite JSON validado"
+        ),
+    )
+    parser.add_argument(
+        "--slm-modo",
+        choices=("auto", "baseline", "modelo"),
+        default="auto",
+        help="Modo del clasificador cuando se pasa --clasificar-slm (default: auto)",
+    )
+    parser.add_argument(
+        "--slm-usar-tipo",
+        action="store_true",
+        help=(
+            "Si --clasificar-slm esta activo y el parser dejo tipo desconocido, "
+            "usa el tipo predicho para elegir el playbook"
+        ),
+    )
     return parser
 
 
@@ -151,6 +173,74 @@ def cargar_configuracion(ruta_config: str | Path) -> dict:
         raise TypeError("La configuracion YAML debe ser un diccionario")
     configuracion.setdefault("general", {})
     return configuracion
+
+
+def _leer_alertas_crudas(ruta) -> list[dict]:
+    path = resolver_ruta(ruta)
+    with open(path, encoding="utf-8") as fh:
+        datos = json.load(fh)
+    if isinstance(datos, dict):
+        return [datos]
+    if isinstance(datos, list):
+        return [item for item in datos if isinstance(item, dict)]
+    return []
+
+
+def _adjuntar_texto_crudo(alertas, crudos: list[dict], parser_alertas: ParserAlertas) -> None:
+    """Conserva log_crudo/fuente_sensor, que ParserAlertas no copia al objeto Alerta."""
+    indice = 0
+    for crudo in crudos:
+        if indice >= len(alertas):
+            break
+        try:
+            parser_alertas.desde_dict(crudo)
+        except (TypeError, ValueError):
+            continue
+        alertas[indice].log_crudo = crudo.get("log_crudo")
+        alertas[indice].fuente_sensor = crudo.get("fuente_sensor")
+        indice += 1
+
+
+def _clasificar_con_slm(alerta, modo: str, log: logging.Logger) -> dict:
+    """Hook del pipeline: importa slm de forma perezosa y nunca tumba la ejecucion."""
+    try:
+        from slm.inferencia import analizar_desde_parser
+    except ImportError as exc:
+        log.warning("No se pudo importar el modulo SLM: %s", exc)
+        return {}
+    try:
+        analisis = analizar_desde_parser(alerta, modo=modo)
+    except Exception as exc:  # noqa: BLE001 - el playbook debe seguir
+        log.warning("Fallo la clasificacion SLM de %s: %s", alerta.id_alerta, exc)
+        return {}
+    log.info("SLM %s: %s", alerta.id_alerta, json.dumps(analisis, ensure_ascii=False))
+    print(json.dumps({"id_alerta": alerta.id_alerta, "slm": analisis}, ensure_ascii=False))
+    return analisis
+
+
+def _aplicar_tipo_slm(alerta, analisis: dict, log: logging.Logger) -> None:
+    from modelos_alerta import Severidad, TipoAlerta
+
+    if not analisis:
+        return
+    if alerta.tipo_alerta != TipoAlerta.DESCONOCIDO:
+        return
+    tipo = analisis.get("tipo")
+    try:
+        alerta.tipo_alerta = TipoAlerta(tipo)
+    except ValueError:
+        log.warning("Tipo SLM no reconocido: %r", tipo)
+        return
+    severidad = analisis.get("severidad")
+    try:
+        alerta.severidad = Severidad(severidad)
+    except ValueError:
+        pass
+    log.info(
+        "Tipo desconocido reclasificado por SLM a %s / %s",
+        alerta.tipo_alerta.value,
+        alerta.severidad.value,
+    )
 
 
 def resolver_modo_simulacion(args: argparse.Namespace, configuracion: dict) -> bool:
@@ -194,12 +284,17 @@ def main(argv: list[str] | None = None) -> int:
             ruta_alertas = resolver_ruta(args.archivo_alertas)
             alertas = list(parser_alertas.desde_archivo_json(ruta_alertas))
             log.info("Alertas cargadas desde archivo: %s", len(alertas))
+            crudos = _leer_alertas_crudas(ruta_alertas)
         else:
             log.info("Usando alertas de muestra (no se especifico --archivo-alertas)")
             alertas = obtener_alertas_muestra()
+            crudos = _leer_alertas_crudas(RAIZ_REPO / "alertas" / "alertas_muestra.json")
     except (OSError, TypeError, ValueError) as e:
         log.error("Error cargando alertas: %s", e)
         return 1
+
+    if args.clasificar_slm:
+        _adjuntar_texto_crudo(alertas, crudos, parser_alertas)
 
     ruta_playbooks = resolver_ruta(args.playbooks)
     try:
@@ -210,6 +305,10 @@ def main(argv: list[str] | None = None) -> int:
 
     reportes = []
     for alerta in alertas:
+        if args.clasificar_slm:
+            analisis = _clasificar_con_slm(alerta, args.slm_modo, log)
+            if args.slm_usar_tipo:
+                _aplicar_tipo_slm(alerta, analisis, log)
         reporte = motor.ejecutar(alerta)
         reportes.append(reporte)
         try:

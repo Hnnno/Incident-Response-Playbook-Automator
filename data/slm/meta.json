@@ -1,0 +1,23 @@
+{
+  "aviso": "DATOS SINTETICOS DE EJEMPLO: generados para entrenar/evaluar el SLM. No corresponden a incidentes, usuarios ni IPs reales.",
+  "sintetico": true,
+  "semilla": 42,
+  "n_por_tipo": 48,
+  "n_ambiguos": 40,
+  "totales": {
+    "train": 294,
+    "val": 60,
+    "test": 70
+  },
+  "total": 424,
+  "tipos": [
+    "fuerza_bruta",
+    "malware_detectado",
+    "escalada_privilegios",
+    "exfiltracion_datos",
+    "escaneo_puertos",
+    "phishing",
+    "acceso_anomalo_cloud",
+    "desconocido"
+  ]
+}
